@@ -1042,8 +1042,7 @@ export default function App() {
       anonKey: saved.anonKey || DEFAULT_SUPABASE_CONFIG.anonKey
     };
   });
-  const [showSbModal, setShowSbModal] = useState(false);
-  const [sbModalTab, setSbModalTab] = useState('connect');
+  // Backend connected silently via DEFAULT_SUPABASE_CONFIG
   const isSupabaseConnected = Boolean(sbConfig.url && sbConfig.anonKey);
 
   // Core Data State (persisted locally in Demo Mode so nothing is lost on refresh)
@@ -1191,16 +1190,87 @@ export default function App() {
     reader.readAsDataURL(file);
   };
 
+  const validateRegStep = (step) => {
+    const req = (val, label) => (String(val ?? '').trim() ? null : label);
+    let missing = null;
+    if (step === 1) {
+      missing =
+        req(regForm.full_name, 'الاسم الكامل') ||
+        req(regForm.phone, 'رقم الواتساب') ||
+        req(regForm.email, 'البريد الإلكتروني') ||
+        (String(regForm.password || '').length < 6 ? 'كلمة المرور (6 أحرف على الأقل)' : null) ||
+        req(regForm.age, 'السن') ||
+        req(regForm.height, 'الطول') ||
+        req(regForm.current_weight, 'الوزن الحالي') ||
+        req(regForm.target_weight, 'الوزن المستهدف') ||
+        req(regForm.goal, 'الهدف الأساسي');
+    } else if (step === 2) {
+      missing =
+        req(regForm.chronic_diseases, 'الأمراض المزمنة') ||
+        req(regForm.medications, 'الأدوية الحالية') ||
+        req(regForm.heart_bp_sugar, 'الضغط والسكر والمفاصل') ||
+        req(regForm.injuries, 'الإصابات') ||
+        req(regForm.doctor_restrictions, 'ممنوعات الطبيب');
+      if (!missing && regForm.has_sleeve) {
+        missing =
+          req(regForm.sleeve_date, 'تاريخ عملية التكميم') ||
+          req(regForm.sleeve_weight_change, 'الوزن قبل وبعد العملية') ||
+          req(regForm.sleeve_complications, 'المضاعفات بعد العملية') ||
+          req(regForm.sleeve_vitamins, 'الفيتامينات والمعادن') ||
+          req(regForm.sleeve_last_labs, 'تاريخ آخر تحاليل') ||
+          req(regForm.sleeve_symptoms, 'الأعراض الحالية') ||
+          req(regForm.sleeve_food_limits, 'الأطعمة الممنوعة');
+      }
+    } else if (step === 3) {
+      missing =
+        req(regForm.doctor_allows_training, 'سماح الطبيب بالتمرين') ||
+        req(regForm.home_equipment, 'الأدوات المتاحة للتمرين') ||
+        req(regForm.days_per_week, 'عدد أيام التمرين أسبوعياً') ||
+        req(regForm.minutes_per_session, 'مدة التمرين بالدقائق') ||
+        req(regForm.activity_level, 'مستوى النشاط') ||
+        req(regForm.stairs_mobility, 'القدرة على الحركة وصعود السلم') ||
+        req(regForm.painful_moves, 'الحركات الصعبة أو المؤلمة');
+    } else if (step === 4) {
+      missing =
+        req(regForm.meals_per_day, 'عدد الوجبات يومياً') ||
+        req(regForm.liked_disliked_foods, 'الأكلات المفضلة وغير المفضلة') ||
+        req(regForm.water_intake, 'كمية المياه يومياً') ||
+        req(regForm.caffeine_soda, 'المشروبات والمنبهات') ||
+        req(regForm.night_sweets, 'الحلويات والأكل بالليل') ||
+        req(regForm.has_food_scale, 'وجود ميزان مطبخ') ||
+        req(regForm.day_nature, 'طبيعة اليوم') ||
+        req(regForm.sleep_hours, 'ساعات النوم والتوتر') ||
+        req(regForm.waist_cm, 'مقاس الخصر') ||
+        req(regForm.belly_cm, 'مقاس البطن') ||
+        req(regForm.hips_cm, 'مقاس الأرداف') ||
+        req(regForm.thigh_cm, 'مقاس الفخذ');
+    } else if (step === 5) {
+      missing =
+        req(regForm.payment_sender_number, 'رقم محفظة فودافون كاش المحوّل منها') ||
+        req(regForm.payment_receipt_preview, 'صورة إيصال التحويل (Screenshot)') ||
+        req(regForm.payment_receipt_note, 'رقم العملية أو وقت التحويل');
+    }
+    if (missing) {
+      notify(`⚠️ يرجى استكمال حقل "${missing}" أولاً — جميع الحقول مطلوبة`, 'error');
+      return false;
+    }
+    return true;
+  };
+
+  const handleNextRegStep = () => {
+    if (validateRegStep(regStep)) {
+      setRegStep(s => s + 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const handleSubmitRegistration = async (e) => {
     e.preventDefault();
-    if (!regForm.full_name.trim() || !regForm.email.trim() || !regForm.password.trim()) {
-      notify('يرجى استكمال الاسم والبريد الإلكتروني وكلمة المرور في الخطوة الأولى', 'error');
-      setRegStep(1);
-      return;
-    }
-    if (!regForm.payment_sender_number.trim()) {
-      notify('يرجى إدخال رقم المحفظة أو الحساب المحوّل منه لتأكيد الدفع', 'error');
-      return;
+    for (let s = 1; s <= 5; s++) {
+      if (!validateRegStep(s)) {
+        setRegStep(s);
+        return;
+      }
     }
 
     const newClient = {
@@ -1370,7 +1440,7 @@ export default function App() {
           if (prof.role === 'coach') {
             await loadLiveDataFromSupabase(token, prof);
             setView('coach');
-            notify(`مرحباً بعودتك يا ${prof.full_name || coachSettings.coach_name} (متصل بـ Supabase)!`);
+            notify(`مرحباً بعودتك يا ${prof.full_name || coachSettings.coach_name}!`);
             return;
           }
           if (prof.payment_status !== 'approved') {
@@ -1884,8 +1954,8 @@ export default function App() {
                   NARUTO COACHING
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] text-[#B0A695]">
-                  <span className={`w-2 h-2 rounded-full ${isSupabaseConnected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-                  <span>{isSupabaseConnected ? 'متصل بـ Supabase' : `${coachSettings.coach_name} • منصة التدريب الأونلاين`}</span>
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                  <span>{coachSettings.coach_name} • منصة التدريب الأونلاين</span>
                 </div>
               </div>
             </button>
@@ -1965,14 +2035,7 @@ export default function App() {
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowSbModal(true)}
-                className="px-2.5 py-2 rounded-lg text-xs font-bold bg-[#171918] hover:bg-[#232624] border border-[#3A2A1E] text-[#F4ECDC] inline-flex items-center gap-1.5 transition"
-              >
-                <Database className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="hidden sm:inline">Supabase</span>
-              </button>
+
 
               {view === 'landing' || view === 'login' || view === 'register' ? (
                 <>
@@ -2352,8 +2415,8 @@ export default function App() {
                   <button
                     key={step}
                     type="button"
-                    onClick={() => setRegStep(step)}
-                    className={`h-2 rounded-full transition-all ${step <= regStep ? 'flame-bar' : 'bg-[#262927]'}`}
+                    onClick={() => { if (step < regStep) setRegStep(step); }}
+                    className={`h-2 rounded-full transition-all ${step <= regStep ? 'flame-bar cursor-pointer' : 'bg-[#262927] cursor-not-allowed'}`}
                     title={`الخطوة ${step}`}
                   />
                 ))}
@@ -2402,20 +2465,20 @@ export default function App() {
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-[#3A2A1E]">
                       <div>
-                        <label className="block text-xs text-[#B0A695] mb-1">2. السن</label>
-                        <input type="number" value={regForm.age} onChange={e => setRegForm({ ...regForm, age: e.target.value })} placeholder="25" className="w-full px-3 py-2 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
+                        <label className="block text-xs text-[#B0A695] mb-1">2. السن *</label>
+                        <input type="number" required value={regForm.age} onChange={e => setRegForm({ ...regForm, age: e.target.value })} placeholder="25" className="w-full px-3 py-2 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
                       </div>
                       <div>
-                        <label className="block text-xs text-[#B0A695] mb-1">3. الطول (سم)</label>
-                        <input type="number" value={regForm.height} onChange={e => setRegForm({ ...regForm, height: e.target.value })} placeholder="170" className="w-full px-3 py-2 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
+                        <label className="block text-xs text-[#B0A695] mb-1">3. الطول (سم) *</label>
+                        <input type="number" required value={regForm.height} onChange={e => setRegForm({ ...regForm, height: e.target.value })} placeholder="170" className="w-full px-3 py-2 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
                       </div>
                       <div>
-                        <label className="block text-xs text-[#B0A695] mb-1">4. الوزن الحالي (كجم)</label>
-                        <input type="number" step="0.1" value={regForm.current_weight} onChange={e => setRegForm({ ...regForm, current_weight: e.target.value })} placeholder="75" className="w-full px-3 py-2 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
+                        <label className="block text-xs text-[#B0A695] mb-1">4. الوزن الحالي (كجم) *</label>
+                        <input type="number" step="0.1" required value={regForm.current_weight} onChange={e => setRegForm({ ...regForm, current_weight: e.target.value })} placeholder="75" className="w-full px-3 py-2 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
                       </div>
                       <div>
-                        <label className="block text-xs text-[#B0A695] mb-1">5. الوزن المستهدف</label>
-                        <input type="number" step="0.1" value={regForm.target_weight} onChange={e => setRegForm({ ...regForm, target_weight: e.target.value })} placeholder="65" className="w-full px-3 py-2 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
+                        <label className="block text-xs text-[#B0A695] mb-1">5. الوزن المستهدف *</label>
+                        <input type="number" step="0.1" required value={regForm.target_weight} onChange={e => setRegForm({ ...regForm, target_weight: e.target.value })} placeholder="65" className="w-full px-3 py-2 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
                       </div>
                     </div>
 
@@ -2597,7 +2660,7 @@ export default function App() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-[#D6CCBC] mb-1">ارفع صورة إيصال التحويل (Screenshot)</label>
+                      <label className="block text-xs font-bold text-[#D6CCBC] mb-1">ارفع صورة إيصال التحويل (Screenshot) *</label>
                       <label className="flex items-center justify-center gap-2 p-4 rounded-xl bg-[#0D0E0E] border-2 border-dashed border-[#3A2A1E] hover:border-[#E84C14] cursor-pointer transition text-xs text-[#B0A695]">
                         <Upload className="w-4 h-4 text-[#F6B819]" />
                         <span>{regForm.payment_receipt_preview ? 'تم إرفاق الإيصال ✓ (اضغط للتغيير)' : 'اضغط لاختيار صورة إيصال التحويل'}</span>
@@ -2627,8 +2690,8 @@ export default function App() {
                     </div>
 
                     <div>
-                      <label className="block text-xs text-[#B0A695] mb-1">ملاحظة إضافية أو رقم العملية (اختياري)</label>
-                      <input type="text" value={regForm.payment_receipt_note} onChange={e => setRegForm({ ...regForm, payment_receipt_note: e.target.value })} placeholder="مثال: تم التحويل الساعة 5 مساءً" className="w-full px-3 py-2 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
+                      <label className="block text-xs font-bold text-[#D6CCBC] mb-1">رقم العملية أو وقت التحويل *</label>
+                      <input type="text" required value={regForm.payment_receipt_note} onChange={e => setRegForm({ ...regForm, payment_receipt_note: e.target.value })} placeholder="مثال: تم التحويل الساعة 5 مساءً - رقم العملية #12345" className="w-full px-3 py-2 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
                     </div>
                   </div>
                 )}
@@ -2647,7 +2710,7 @@ export default function App() {
                   )}
 
                   {regStep < 5 ? (
-                    <button type="button" onClick={() => setRegStep(s => s + 1)} className="px-6 py-2.5 rounded-xl flame-btn text-white font-black text-xs sm:text-sm inline-flex items-center gap-1.5">
+                    <button type="button" onClick={handleNextRegStep} className="px-6 py-2.5 rounded-xl flame-btn text-white font-black text-xs sm:text-sm inline-flex items-center gap-1.5">
                       <span>التالي</span>
                       <ArrowLeft className="w-4 h-4" />
                     </button>
@@ -3291,42 +3354,6 @@ export default function App() {
           <div className="text-[11px] mt-0.5">FOCUS • DISCIPLINE • TRANSFORMATION</div>
         </footer>
       </div>
-
-      {/* SUPABASE MODAL */}
-      {showSbModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowSbModal(false)}>
-          <div className="bg-[#161817] border border-[#3A2A1E] rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-5 py-4 border-b border-[#3A2A1E]">
-              <h2 className="font-black text-base text-[#F6B819] flex items-center gap-2">
-                <Database className="w-5 h-5 text-emerald-400" /> إعداد ربط Supabase
-              </h2>
-              <button type="button" onClick={() => setShowSbModal(false)} className="text-[#B0A695] hover:text-white"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="px-5 pt-3 flex gap-3 border-b border-[#3A2A1E]">
-              <button type="button" onClick={() => setSbModalTab('connect')} className={`pb-2 text-xs font-bold border-b-2 ${sbModalTab === 'connect' ? 'border-[#E84C14] text-[#F6B819]' : 'border-transparent text-[#B0A695]'}`}>1. مفاتيح الاتصال</button>
-              <button type="button" onClick={() => setSbModalTab('sql')} className={`pb-2 text-xs font-bold border-b-2 ${sbModalTab === 'sql' ? 'border-[#E84C14] text-[#F6B819]' : 'border-transparent text-[#B0A695]'}`}>2. كود الجداول (SQL)</button>
-            </div>
-            <div className="p-5 overflow-y-auto space-y-4">
-              {sbModalTab === 'connect' ? (
-                <div className="space-y-3">
-                  <input type="url" dir="ltr" placeholder="https://xxxx.supabase.co" value={sbConfig.url} onChange={e => setSbConfig({ ...sbConfig, url: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
-                  <input type="text" dir="ltr" placeholder="Publishable / Anon Key" value={sbConfig.anonKey} onChange={e => setSbConfig({ ...sbConfig, anonKey: e.target.value })} className="w-full px-3.5 py-2.5 rounded-xl bg-[#0D0E0E] border border-[#3A2A1E] text-white text-sm" />
-                  <button type="button" onClick={() => { safeSave('naruto_sb_config', sbConfig); notify('تم حفظ بيانات Supabase'); setShowSbModal(false); }} className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs">
-                    حفظ الإعدادات
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <button type="button" onClick={() => { copyText(SQL_SCHEMA); notify('تم نسخ كود SQL الكامل!'); }} className="px-3.5 py-1.5 rounded-lg flame-btn text-white font-bold text-xs inline-flex items-center gap-1.5">
-                    <Copy className="w-3.5 h-3.5" /> نسخ كود SQL
-                  </button>
-                  <pre dir="ltr" className="p-3.5 rounded-xl bg-[#0A0B0B] border border-[#3A2A1E] text-emerald-300 text-[11px] overflow-x-auto max-h-72">{SQL_SCHEMA}</pre>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* TOAST NOTIFICATION */}
       {toast && (
